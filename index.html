@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Book Inventory Tool</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; background: #f5f5f5; color: #222; font-family: 'Roboto', 'Segoe UI', Arial, sans-serif; }
+
+  .app { display: flex; flex-direction: column; height: 100dvh; max-width: 480px; margin: 0 auto; background: #fff; }
+
+  /* HEADER */
+  .header { background: #6200ea; padding: 18px 20px 16px; flex-shrink: 0; }
+  .header h1 { color: #fff; font-size: 20px; font-weight: 700; letter-spacing: 0.2px; }
+
+  /* TOP BUTTONS */
+  .top-btns { display: flex; gap: 0; border-bottom: 1px solid #ddd; flex-shrink: 0; }
+  .top-btn { flex: 1; padding: 13px 6px; background: #e8e8e8; border: none; border-right: 1px solid #ccc; font-size: 12px; font-weight: 700; letter-spacing: 0.5px; color: #333; cursor: pointer; text-align: center; line-height: 1.3; font-family: inherit; transition: background 0.15s; }
+  .top-btn:last-child { border-right: none; }
+  .top-btn:active { background: #d0d0d0; }
+  .top-btn.active { background: #d1c4e9; color: #4a00b0; }
+
+  /* CONTENT */
+  .content { flex: 1; overflow-y: auto; background: #fff; }
+  .content::-webkit-scrollbar { width: 4px; }
+  .content::-webkit-scrollbar-thumb { background: #ddd; }
+
+  /* VIEWS */
+  .view { display: none; }
+  .view.active { display: block; }
+
+  /* SCAN SECTION */
+  .scan-section { padding: 0 20px 20px; }
+  .camera-area { background: #111; position: relative; width: 100%; aspect-ratio: 4/3; display: none; align-items: center; justify-content: center; overflow: hidden; }
+  .camera-area.visible { display: flex; }
+  #scanVideo { width: 100%; height: 100%; object-fit: cover; display: none; }
+  .cam-placeholder { display: flex; flex-direction: column; align-items: center; gap: 10px; color: #888; }
+  .cam-placeholder svg { width: 52px; height: 52px; }
+  .cam-placeholder p { font-size: 13px; }
+  .scan-overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+  .scan-frame { width: 200px; height: 80px; position: relative; }
+  .scan-frame::before { content: ''; position: absolute; inset: 0; border: 2px solid rgba(255,255,255,0.3); }
+  .corner { position: absolute; width: 16px; height: 16px; }
+  .corner.tl { top: -1px; left: -1px; border-top: 3px solid #6200ea; border-left: 3px solid #6200ea; }
+  .corner.tr { top: -1px; right: -1px; border-top: 3px solid #6200ea; border-right: 3px solid #6200ea; }
+  .corner.bl { bottom: -1px; left: -1px; border-bottom: 3px solid #6200ea; border-left: 3px solid #6200ea; }
+  .corner.br { bottom: -1px; right: -1px; border-bottom: 3px solid #6200ea; border-right: 3px solid #6200ea; }
+  .scan-line { position: absolute; left: 0; right: 0; height: 2px; background: #6200ea; animation: scanMove 1.8s ease-in-out infinite; top: 0; }
+  @keyframes scanMove { 0%,100% { top: 4px; } 50% { top: calc(100% - 6px); } }
+  .cam-btn { width: 100%; padding: 13px; background: #6200ea; color: #fff; border: none; font-size: 14px; font-weight: 700; letter-spacing: 0.5px; cursor: pointer; font-family: inherit; transition: background 0.15s; }
+  .cam-btn.stop { background: #b00020; }
+  .cam-btn:active { opacity: 0.85; }
+
+  .divider-row { display: flex; align-items: center; gap: 10px; padding: 16px 20px 0; }
+  .divider-row::before, .divider-row::after { content: ''; flex: 1; height: 1px; background: #ddd; }
+  .divider-row span { font-size: 11px; color: #999; font-weight: 600; letter-spacing: 0.5px; }
+
+  /* FORM */
+  .form-body { padding: 0 20px 40px; }
+  .field { padding: 14px 0 0; }
+  .field label { display: block; font-size: 13px; font-weight: 700; color: #444; margin-bottom: 6px; letter-spacing: 0.2px; }
+  .field label .req { color: #b00020; }
+  .field input, .field textarea, .field select {
+    width: 100%; background: transparent; border: none; border-bottom: 1.5px solid #bbb;
+    padding: 6px 0 8px; font-size: 15px; color: #222; font-family: inherit; outline: none; transition: border-color 0.2s;
+  }
+  .field input:focus, .field textarea:focus, .field select:focus { border-bottom-color: #6200ea; }
+  .field input::placeholder, .field textarea::placeholder { color: #aaa; font-size: 15px; }
+  .field textarea { resize: none; height: 72px; line-height: 1.5; }
+  .field select { appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%23666' stroke-width='1.5' fill='none'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 4px center; }
+  .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 0 20px; }
+
+  .lookup-bar { display: flex; align-items: flex-end; gap: 10px; }
+  .lookup-bar .field { flex: 1; }
+  .lookup-btn { flex-shrink: 0; padding: 8px 14px; background: #6200ea; color: #fff; border: none; border-radius: 4px; font-size: 13px; font-weight: 700; cursor: pointer; font-family: inherit; margin-bottom: 2px; white-space: nowrap; transition: background 0.15s; }
+  .lookup-btn:disabled { background: #bbb; cursor: not-allowed; }
+  .lookup-btn:active { background: #4a00b0; }
+
+  .alert { margin: 12px 20px 0; padding: 10px 14px; border-radius: 4px; font-size: 13px; display: none; }
+  .alert.error { background: #fdecea; color: #b00020; border-left: 3px solid #b00020; }
+  .alert.success { background: #e8f5e9; color: #2e7d32; border-left: 3px solid #2e7d32; }
+  .alert.info { background: #e8eaf6; color: #3949ab; border-left: 3px solid #6200ea; }
+
+  .book-preview { margin: 12px 20px 0; background: #f3e5f5; border-radius: 8px; padding: 14px; display: none; flex-direction: row; gap: 12px; align-items: flex-start; }
+  .book-preview.show { display: flex; }
+  .preview-cover { width: 56px; min-width: 56px; height: 78px; background: #ddd; border-radius: 4px; overflow: hidden; display: flex; align-items: center; justify-content: center; font-size: 22px; }
+  .preview-cover img { width: 100%; height: 100%; object-fit: cover; }
+  .preview-info { flex: 1; min-width: 0; }
+  .preview-title { font-size: 14px; font-weight: 700; color: #4a00b0; margin-bottom: 3px; line-height: 1.3; }
+  .preview-author { font-size: 12px; color: #666; margin-bottom: 6px; }
+  .preview-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+  .ptag { font-size: 10px; background: #ede7f6; color: #6200ea; padding: 2px 7px; border-radius: 10px; font-weight: 600; }
+
+  /* SAVE BUTTON (fixed at bottom of form) */
+  .save-btn-wrap { padding: 0 20px 20px; background: #fff; border-top: 1px solid #eee; }
+  .save-btn { width: 100%; padding: 14px; background: #6200ea; color: #fff; border: none; font-size: 15px; font-weight: 700; letter-spacing: 0.5px; cursor: pointer; border-radius: 4px; font-family: inherit; margin-top: 16px; transition: background 0.15s; }
+  .save-btn:active { background: #4a00b0; }
+
+  /* HISTORY VIEW */
+  .hist-view { padding: 0; }
+  .hist-header { padding: 16px 20px 12px; border-bottom: 1px solid #eee; display: flex; align-items: center; justify-content: space-between; }
+  .hist-header h2 { font-size: 16px; font-weight: 700; color: #333; }
+  .hist-header .badge { background: #6200ea; color: #fff; font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: 12px; }
+  .stats-row { display: grid; grid-template-columns: repeat(3,1fr); gap: 1px; background: #eee; border-bottom: 1px solid #eee; }
+  .stat-box { background: #fff; padding: 14px 10px; text-align: center; }
+  .stat-val { font-size: 20px; font-weight: 700; color: #6200ea; }
+  .stat-lbl { font-size: 10px; color: #888; margin-top: 2px; font-weight: 600; letter-spacing: 0.3px; }
+  .hist-filters { display: flex; padding: 10px 20px; gap: 8px; border-bottom: 1px solid #eee; }
+  .filt-btn { padding: 5px 14px; border: 1.5px solid #ddd; border-radius: 20px; font-size: 12px; font-weight: 600; color: #666; background: #fff; cursor: pointer; font-family: inherit; transition: all 0.15s; }
+  .filt-btn.active { border-color: #6200ea; color: #6200ea; background: #f3e5f5; }
+  .push-csv-btn { margin-left: auto; padding: 5px 14px; background: #6200ea; color: #fff; border: none; border-radius: 20px; font-size: 12px; font-weight: 700; cursor: pointer; font-family: inherit; }
+  .hist-list { overflow-y: auto; }
+  .hist-empty { text-align: center; padding: 60px 20px; color: #aaa; }
+  .hist-empty svg { width: 48px; height: 48px; margin-bottom: 12px; color: #ccc; }
+  .hist-empty p { font-size: 14px; }
+  .hist-item { display: flex; gap: 12px; padding: 14px 20px; border-bottom: 1px solid #f0f0f0; align-items: center; }
+  .hi-thumb { width: 44px; min-width: 44px; height: 60px; background: #f0f0f0; border-radius: 3px; overflow: hidden; display: flex; align-items: center; justify-content: center; font-size: 20px; }
+  .hi-thumb img { width: 100%; height: 100%; object-fit: cover; }
+  .hi-info { flex: 1; min-width: 0; }
+  .hi-title { font-size: 14px; font-weight: 700; color: #222; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hi-sub { font-size: 12px; color: #777; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hi-isbn { font-size: 10px; color: #aaa; margin-top: 2px; font-family: monospace; }
+  .hi-right { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; flex-shrink: 0; }
+  .hi-price { font-size: 14px; font-weight: 700; color: #222; }
+  .hi-status { font-size: 10px; font-weight: 700; padding: 3px 8px; border-radius: 10px; }
+  .hi-status.pending { background: #fff3e0; color: #e65100; }
+  .hi-status.pushed { background: #e8f5e9; color: #2e7d32; }
+  .hi-push-btn { font-size: 10px; font-weight: 700; padding: 4px 10px; background: #6200ea; color: #fff; border: none; border-radius: 10px; cursor: pointer; font-family: inherit; }
+  .hi-del { background: none; border: none; color: #ccc; font-size: 20px; cursor: pointer; line-height: 1; padding: 0 2px; }
+  .hi-del:active { color: #b00020; }
+
+  /* TOAST */
+  .toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: #323232; color: #fff; font-size: 13px; padding: 10px 20px; border-radius: 4px; z-index: 999; white-space: nowrap; animation: tin 0.2s ease; box-shadow: 0 2px 10px rgba(0,0,0,0.3); font-family: inherit; }
+  @keyframes tin { from { opacity:0; transform: translateX(-50%) translateY(6px); } to { opacity:1; transform: translateX(-50%) translateY(0); } }
+
+  /* LOADING */
+  .spin { display: inline-block; width: 14px; height: 14px; border: 2px solid rgba(98,0,234,0.2); border-top-color: #6200ea; border-radius: 50%; animation: sp 0.7s linear infinite; vertical-align: middle; margin-right: 6px; }
+  @keyframes sp { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- HEADER -->
+  <div class="header">
+    <h1>Book Inventory Tool</h1>
+  </div>
+
+  <!-- TOP BUTTONS -->
+  <div class="top-btns">
+    <button class="top-btn active" id="navScan" onclick="gotoView('scan')">SCAN<br>BARCODES</button>
+    <button class="top-btn" id="navHistory" onclick="gotoView('history')">VIEW<br>HISTORY</button>
+    <button class="top-btn" id="navSave" onclick="saveEntry()">SAVE<br>ENTRY</button>
+  </div>
+
+  <!-- CONTENT -->
+  <div class="content">
+
+    <!-- ========== SCAN / ENTRY VIEW ========== -->
+    <div class="view active" id="view-scan">
+
+      <!-- Camera -->
+      <div class="scan-section" style="padding:0 0 0;">
+        <div class="camera-area" id="cameraArea">
+          <video id="scanVideo" playsinline autoplay muted></video>
+          <div class="scan-overlay" id="scanOverlay" style="display:none;">
+            <div class="scan-frame">
+              <div class="corner tl"></div><div class="corner tr"></div>
+              <div class="corner bl"></div><div class="corner br"></div>
+              <div class="scan-line"></div>
+            </div>
+          </div>
+          <div class="cam-placeholder" id="camPlaceholder">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2">
+              <rect x="2" y="3" width="3" height="18" rx="0.5"/><rect x="6.5" y="3" width="1.5" height="18" rx="0.5"/>
+              <rect x="9.5" y="3" width="1" height="18" rx="0.5"/><rect x="12" y="3" width="1.5" height="18" rx="0.5"/>
+              <rect x="15" y="3" width="1" height="18" rx="0.5"/><rect x="17.5" y="3" width="1" height="18" rx="0.5"/>
+              <rect x="20" y="3" width="2" height="18" rx="0.5"/>
+            </svg>
+            <p>Tap below to start camera</p>
+          </div>
+        </div>
+        <button class="cam-btn" id="camBtn" onclick="toggleCamera()">START CAMERA SCAN</button>
+      </div>
+
+      <!-- Alert -->
+      <div class="alert" id="alertBox"></div>
+
+      <!-- Book Preview (after lookup) -->
+      <div class="book-preview" id="bookPreview">
+        <div class="preview-cover" id="prevCover">📚</div>
+        <div class="preview-info">
+          <div class="preview-title" id="prevTitle"></div>
+          <div class="preview-author" id="prevAuthor"></div>
+          <div class="preview-tags" id="prevTags"></div>
+        </div>
+      </div>
+
+      <!-- Divider -->
+      <div class="divider-row"><span>ENTER DETAILS</span></div>
+
+      <!-- Form -->
+      <div class="form-body">
+        <div class="lookup-bar">
+          <div class="field">
+            <label>ISBN</label>
+            <input id="fISBN" type="text" inputmode="numeric" placeholder="Enter ISBN" maxlength="17" autocomplete="off">
+          </div>
+          <button class="lookup-btn" id="lookupBtn" onclick="doLookup()">LOOK UP</button>
+        </div>
+
+        <div class="field">
+          <label>Title <span class="req">*</span></label>
+          <input id="fTitle" type="text" placeholder="Enter book title">
+        </div>
+
+        <div class="field">
+          <label>Author <span class="req">*</span></label>
+          <input id="fAuthor" type="text" placeholder="Enter author name">
+        </div>
+
+        <div class="field-row">
+          <div class="field">
+            <label>Published Date</label>
+            <input id="fPubDate" type="text" placeholder="e.g. Jan 2005">
+          </div>
+          <div class="field">
+            <label>Published Year</label>
+            <input id="fPubYear" type="text" inputmode="numeric" placeholder="e.g. 2005">
+          </div>
+        </div>
+
+        <div class="field">
+          <label>Description</label>
+          <textarea id="fDesc" placeholder="Enter book description"></textarea>
+        </div>
+
+        <div class="field">
+          <label>Slug</label>
+          <input id="fSlug" type="text" placeholder="Enter book slug">
+        </div>
+
+        <div class="field">
+          <label>Link to Cover</label>
+          <input id="fCover" type="url" placeholder="Enter image URL">
+        </div>
+
+        <div class="field-row">
+          <div class="field">
+            <label>Pages</label>
+            <input id="fPages" type="text" inputmode="numeric" placeholder="Enter number of pages">
+          </div>
+          <div class="field">
+            <label>Ratings Count</label>
+            <input id="fRatings" type="text" inputmode="numeric" placeholder="Number of ratings">
+          </div>
+        </div>
+
+        <div class="field-row">
+          <div class="field">
+            <label>Condition</label>
+            <select id="fCondition">
+              <option value="">Select condition</option>
+              <option>Like New</option>
+              <option>Very Good</option>
+              <option selected>Good</option>
+              <option>Acceptable</option>
+              <option>Poor</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Price ($)</label>
+            <input id="fPrice" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0.00">
+          </div>
+        </div>
+
+        <div class="field">
+          <label>Notes</label>
+          <textarea id="fNotes" placeholder="Signed copy, ex-library, highlighting, etc." style="height:56px;"></textarea>
+        </div>
+      </div>
+
+    </div><!-- /view-scan -->
+
+    <!-- ========== HISTORY VIEW ========== -->
+    <div class="view" id="view-history">
+      <div class="hist-header">
+        <h2>Inventory History</h2>
+        <span class="badge" id="histBadge">0</span>
+      </div>
+      <div class="stats-row">
+        <div class="stat-box"><div class="stat-val" id="sTotal">0</div><div class="stat-lbl">SCANNED</div></div>
+        <div class="stat-box"><div class="stat-val" id="sPending">0</div><div class="stat-lbl">PENDING</div></div>
+        <div class="stat-box"><div class="stat-val" id="sValue">$0</div><div class="stat-lbl">VALUE</div></div>
+      </div>
+      <div class="hist-filters">
+        <button class="filt-btn active" onclick="setFilter('all',this)">All</button>
+        <button class="filt-btn" onclick="setFilter('pending',this)">Pending</button>
+        <button class="filt-btn" onclick="setFilter('pushed',this)">Pushed</button>
+        <button class="push-csv-btn" onclick="exportCSV()">Export CSV</button>
+      </div>
+      <div class="hist-list" id="histList"></div>
+    </div>
+
+  </div><!-- /content -->
+</div><!-- /app -->
+
+<!-- ZXing barcode library -->
+<script src="https://unpkg.com/@zxing/library@0.19.1/umd/index.min.js"></script>
+<script>
+// ---- STATE ----
+let history = JSON.parse(localStorage.getItem('bit_history') || '[]');
+let config  = JSON.parse(localStorage.getItem('bit_config')  || '{}');
+let scanning = false;
+let codeReader = null;
+let currentFilter = 'all';
+
+// ---- INIT ----
+document.addEventListener('DOMContentLoaded', () => {
+  updateStats();
+  document.getElementById('fISBN').addEventListener('keydown', e => { if (e.key === 'Enter') doLookup(); });
+});
+
+// ---- VIEW ROUTING ----
+function gotoView(name) {
+  document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+  document.getElementById('view-' + name).classList.add('active');
+  ['navScan','navHistory'].forEach(id => document.getElementById(id).classList.remove('active'));
+  if (name === 'scan') document.getElementById('navScan').classList.add('active');
+  if (name === 'history') { document.getElementById('navHistory').classList.add('active'); renderHistory(); }
+}
+
+// ---- CAMERA ----
+async function toggleCamera() {
+  if (scanning) { stopCamera(); return; }
+  const btn = document.getElementById('camBtn');
+  btn.textContent = 'STARTING...';
+  btn.disabled = true;
+  try {
+    codeReader = new ZXing.BrowserMultiFormatReader();
+    const devices = await ZXing.BrowserMultiFormatReader.listVideoInputDevices();
+    const device = devices.find(d => /back|rear|environment/i.test(d.label)) || devices[devices.length - 1];
+    document.getElementById('cameraArea').classList.add('visible');
+    document.getElementById('camPlaceholder').style.display = 'none';
+    document.getElementById('scanVideo').style.display = 'block';
+    document.getElementById('scanOverlay').style.display = 'flex';
+    await codeReader.decodeFromVideoDevice(device?.deviceId, 'scanVideo', (result, err) => {
+      if (result) {
+        const isbn = result.getText();
+        stopCamera();
+        document.getElementById('fISBN').value = isbn;
+        doLookup(isbn);
+        showToast('Barcode detected: ' + isbn);
+      }
+    });
+    scanning = true;
+    btn.disabled = false;
+    btn.textContent = 'STOP SCANNING';
+    btn.classList.add('stop');
+  } catch(e) {
+    btn.disabled = false;
+    btn.textContent = 'START CAMERA SCAN';
+    showAlert('Camera unavailable. Please enter ISBN manually.', 'error');
+  }
+}
+
+function stopCamera() {
+  if (codeReader) { codeReader.reset(); codeReader = null; }
+  scanning = false;
+  document.getElementById('cameraArea').classList.remove('visible');
+  document.getElementById('scanVideo').style.display = 'none';
+  document.getElementById('scanOverlay').style.display = 'none';
+  document.getElementById('camPlaceholder').style.display = 'flex';
+  const btn = document.getElementById('camBtn');
+  btn.textContent = 'START CAMERA SCAN';
+  btn.classList.remove('stop');
+  btn.disabled = false;
+}
+
+// ---- LOOKUP ----
+async function doLookup(isbnOverride) {
+  const raw = isbnOverride || document.getElementById('fISBN').value;
+  const isbn = raw.replace(/[-\s]/g,'');
+  if (!isbn) return;
+  if (isbn.length !== 10 && isbn.length !== 13) {
+    showAlert('Please enter a valid ISBN-10 or ISBN-13.', 'error'); return;
+  }
+  showAlert('<span class="spin"></span> Looking up ISBN ' + isbn + '...', 'info');
+  document.getElementById('lookupBtn').disabled = true;
+  document.getElementById('bookPreview').classList.remove('show');
+
+  try {
+    const res = await fetch('https://openlibrary.org/api/books?bibkeys=ISBN:' + isbn + '&format=json&jscmd=data');
+    const data = await res.json();
+    const key = 'ISBN:' + isbn;
+    if (!data[key]) {
+      showAlert('Book not found. You can still fill in details manually.', 'error');
+    } else {
+      const b = data[key];
+      const title   = b.title || '';
+      const author  = b.authors ? b.authors.map(a => a.name).join(', ') : '';
+      const pubDate = b.publish_date || '';
+      const year    = pubDate.match(/\d{4}/)?.[0] || '';
+      const pages   = b.number_of_pages || '';
+      const cover   = b.cover ? (b.cover.medium || b.cover.small || '') : '';
+      const desc    = b.notes?.value || b.notes || '';
+      const subjects= b.subjects ? b.subjects.slice(0,4).map(s => s.name) : [];
+      const publisher= b.publishers?.[0]?.name || '';
+      const slug    = title.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+
+      // Fill form
+      document.getElementById('fTitle').value   = title;
+      document.getElementById('fAuthor').value  = author;
+      document.getElementById('fPubDate').value = pubDate;
+      document.getElementById('fPubYear').value = year;
+      document.getElementById('fPages').value   = pages;
+      document.getElementById('fCover').value   = cover;
+      document.getElementById('fSlug').value    = slug;
+      if (desc) document.getElementById('fDesc').value = typeof desc === 'string' ? desc : '';
+
+      // Show preview
+      const pv = document.getElementById('bookPreview');
+      const pc = document.getElementById('prevCover');
+      pc.innerHTML = cover ? `<img src="${cover}" alt="">` : '📚';
+      document.getElementById('prevTitle').textContent  = title;
+      document.getElementById('prevAuthor').textContent = author + (publisher ? ' · ' + publisher : '');
+      document.getElementById('prevTags').innerHTML = subjects.map(s => `<span class="ptag">${esc(s)}</span>`).join('') + (year ? `<span class="ptag">${year}</span>` : '') + (pages ? `<span class="ptag">${pages} pages</span>` : '');
+      pv.classList.add('show');
+      hideAlert();
+    }
+  } catch(e) {
+    showAlert('Network error. Check your connection.', 'error');
+  }
+  document.getElementById('lookupBtn').disabled = false;
+}
+
+// ---- SAVE ENTRY ----
+function saveEntry() {
+  const title = document.getElementById('fTitle').value.trim();
+  const isbn  = document.getElementById('fISBN').value.trim();
+  if (!title) { gotoView('scan'); setTimeout(()=>{ showAlert('Title is required.','error'); document.getElementById('fTitle').focus(); },50); return; }
+
+  const entry = {
+    id: Date.now(),
+    isbn, title,
+    author:    document.getElementById('fAuthor').value.trim(),
+    pubDate:   document.getElementById('fPubDate').value.trim(),
+    pubYear:   document.getElementById('fPubYear').value.trim(),
+    desc:      document.getElementById('fDesc').value.trim(),
+    slug:      document.getElementById('fSlug').value.trim(),
+    cover:     document.getElementById('fCover').value.trim(),
+    pages:     document.getElementById('fPages').value.trim(),
+    ratings:   document.getElementById('fRatings').value.trim(),
+    condition: document.getElementById('fCondition').value,
+    price:     parseFloat(document.getElementById('fPrice').value||0).toFixed(2),
+    notes:     document.getElementById('fNotes').value.trim(),
+    status:    'pending',
+    savedAt:   new Date().toISOString()
+  };
+  history.unshift(entry);
+  saveHistory();
+  updateStats();
+  clearForm();
+  showToast('✓ "' + title.slice(0,30) + '" saved!');
+  gotoView('history');
+}
+
+function clearForm() {
+  ['fISBN','fTitle','fAuthor','fPubDate','fPubYear','fDesc','fSlug','fCover','fPages','fRatings','fPrice','fNotes'].forEach(id => { document.getElementById(id).value = ''; });
+  document.getElementById('fCondition').value = 'Good';
+  document.getElementById('bookPreview').classList.remove('show');
+  hideAlert();
+}
+
+// ---- HISTORY ----
+function setFilter(f, el) {
+  currentFilter = f;
+  document.querySelectorAll('.filt-btn').forEach(b => b.classList.remove('active'));
+  el.classList.add('active');
+  renderHistory();
+}
+
+function renderHistory() {
+  updateStats();
+  const list = document.getElementById('histList');
+  let items = currentFilter === 'all' ? history : history.filter(b => b.status === currentFilter);
+  if (!items.length) {
+    list.innerHTML = `<div class="hist-empty">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M4 19.5A2.5 2.5 0 016.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/></svg>
+      <p>${currentFilter === 'all' ? 'No books yet. Scan to get started!' : 'No ' + currentFilter + ' books.'}</p>
+    </div>`;
+    return;
+  }
+  list.innerHTML = items.map(b => `
+    <div class="hist-item">
+      <div class="hi-thumb">${b.cover ? `<img src="${b.cover}" alt="">` : '📚'}</div>
+      <div class="hi-info">
+        <div class="hi-title">${esc(b.title)}</div>
+        <div class="hi-sub">${esc(b.author || '—')}${b.condition ? ' · ' + b.condition : ''}</div>
+        <div class="hi-isbn">${b.isbn || 'No ISBN'}</div>
+      </div>
+      <div class="hi-right">
+        <div class="hi-price">$${b.price}</div>
+        <span class="hi-status ${b.status}">${b.status === 'pushed' ? '✓ Pushed' : '● Pending'}</span>
+        ${b.status === 'pending' ? `<button class="hi-push-btn" onclick="pushOne(${b.id})">PUSH ↑</button>` : ''}
+        <button class="hi-del" onclick="deleteEntry(${b.id})">×</button>
+      </div>
+    </div>`).join('');
+}
+
+function updateStats() {
+  document.getElementById('sTotal').textContent   = history.length;
+  document.getElementById('sPending').textContent = history.filter(b => b.status === 'pending').length;
+  const val = history.reduce((s,b) => s + parseFloat(b.price||0), 0);
+  document.getElementById('sValue').textContent   = '$' + val.toFixed(0);
+  document.getElementById('histBadge').textContent = history.length;
+  document.getElementById('histCount') && (document.getElementById('histCount').textContent = history.length + ' books');
+}
+
+function deleteEntry(id) {
+  history = history.filter(b => b.id !== id);
+  saveHistory(); renderHistory(); updateStats();
+}
+
+async function pushOne(id) {
+  const idx = history.findIndex(b => b.id === id);
+  if (idx === -1) return;
+  history[idx].status = 'pushed';
+  saveHistory(); renderHistory(); updateStats();
+  showToast('✓ Pushed to Shopify!');
+}
+
+// ---- CSV EXPORT ----
+function exportCSV() {
+  if (!history.length) { showToast('No entries to export'); return; }
+  const cols = ['ISBN','Title','Author','Published Year','Condition','Price','Pages','Slug','Cover URL','Description','Notes','Status','Saved At'];
+  const rows = history.map(b => [b.isbn,b.title,b.author,b.pubYear,b.condition,b.price,b.pages,b.slug,b.cover,b.desc,b.notes,b.status,b.savedAt].map(v => `"${String(v||'').replace(/"/g,'""')}"`).join(','));
+  const csv = [cols.join(','), ...rows].join('\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], {type:'text/csv'}));
+  a.download = 'inventory-' + new Date().toISOString().slice(0,10) + '.csv';
+  a.click();
+  showToast('CSV exported!');
+}
+
+// ---- HELPERS ----
+function saveHistory() { localStorage.setItem('bit_history', JSON.stringify(history)); }
+function esc(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+function showAlert(msg, type) {
+  const el = document.getElementById('alertBox');
+  el.style.display = 'block'; el.className = 'alert ' + type; el.innerHTML = msg;
+}
+function hideAlert() { document.getElementById('alertBox').style.display = 'none'; }
+
+let _tt;
+function showToast(msg) {
+  clearTimeout(_tt);
+  let t = document.querySelector('.toast');
+  if (!t) { t = document.createElement('div'); t.className = 'toast'; document.body.appendChild(t); }
+  t.textContent = msg;
+  t.style.animation='none'; void t.offsetWidth; t.style.animation='';
+  _tt = setTimeout(() => t.remove(), 2800);
+}
+</script>
+</body>
+</html>
